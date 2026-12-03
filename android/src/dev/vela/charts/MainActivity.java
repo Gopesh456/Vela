@@ -15,6 +15,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.provider.Settings;
+import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -107,6 +108,7 @@ public class MainActivity extends Activity {
         if (saved == null) web.loadUrl("https://" + HOST + page);
         else web.restoreState(saved);
         AlertService.start(this);
+        keepScreenOn(getSharedPreferences("app", MODE_PRIVATE).getBoolean("keep-screen-on", false));
         if (!askForNewerWebView()) askToRunInBackground();
         handle(getIntent());
     }
@@ -129,6 +131,12 @@ public class MainActivity extends Activity {
             AppWidgetManager widgets = getSystemService(AppWidgetManager.class);
             if (widgets.isRequestPinAppWidgetSupported()) widgets.requestPinAppWidget(new ComponentName(this, WatchlistWidget.class), null, null);
         }
+    }
+
+    /** While the app is on screen the display stays lit (the keep-screen-on button), or sleeps as usual. */
+    private void keepScreenOn(boolean on) {
+        if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
 
     /** Show `symbol` on the active chart, once the page's workspace exists. */
@@ -200,8 +208,14 @@ public class MainActivity extends Activity {
         ui.removeCallbacks(syncTask);
         background.execute(() -> {
             if (Sync.run(this)) pageChanged();
+            synced();
         });
         if (resumed) ui.postDelayed(syncTask, 5000);
+    }
+
+    /** A sync attempt ended (whatever its outcome): the page's sync button re-reads the status. */
+    private void synced() {
+        ui.post(() -> web.evaluateJavascript("dispatchEvent(new Event('vela-sync-done'))", null));
     }
 
     /** The store changed under the page (a sync, a fired alert): it re-reads it (saved.ts). */
@@ -276,6 +290,37 @@ public class MainActivity extends Activity {
         public void put(String key, String value) {
             Store.get(MainActivity.this).put(key, value);
             if (Store.items(value) != null) ui.postDelayed(syncTask, 300); // a shared change: tell the PC soon
+        }
+
+        /** The sync button's state: {ok: when the last sync succeeded (ms, 0 = not yet), server, wifi}. */
+        @JavascriptInterface
+        public String syncStatus() {
+            JSONObject s = new JSONObject();
+            Store.putQuietly(s, "ok", Sync.lastOk);
+            Store.putQuietly(s, "server", Sync.lastHost == null ? JSONObject.NULL : Sync.lastHost);
+            Store.putQuietly(s, "wifi", Sync.onWifi(MainActivity.this));
+            return s.toString();
+        }
+
+        /** The sync button: try now, looking for the PC afresh; 'vela-sync-done' follows. */
+        @JavascriptInterface
+        public void syncNow() {
+            background.execute(() -> {
+                if (Sync.run(MainActivity.this, true)) pageChanged();
+                synced();
+            });
+        }
+
+        /** The keep-screen-on button: this device's own choice, never synced. */
+        @JavascriptInterface
+        public boolean screenKeptOn() {
+            return getSharedPreferences("app", MODE_PRIVATE).getBoolean("keep-screen-on", false);
+        }
+
+        @JavascriptInterface
+        public void keepScreenOn(boolean on) {
+            getSharedPreferences("app", MODE_PRIVATE).edit().putBoolean("keep-screen-on", on).apply();
+            ui.post(() -> MainActivity.this.keepScreenOn(on));
         }
 
         @JavascriptInterface

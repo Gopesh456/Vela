@@ -13,7 +13,9 @@ import { DemoEngine } from "./demo-engine";
 import { playgroundStorage } from "./persistence";
 import { addSampleMarks } from "./marks";
 import { bindPositions } from "./positions"; // Buy / Sell: your trades on the chart, with live P&L
-import { bindSymbolCharts } from "./symbol-charts"; // each symbol's lines and indicators, shared by every page and device
+import { bindSymbolCharts } from "./symbol-charts";
+import { bindSyncStatus } from "./sync-status"; // the sync button's Live / Offline
+import { bindScreenAwake } from "./screen-awake"; // keep the screen on (the Android app) // each symbol's lines and indicators, shared by every page and device
 import { startAlerts } from "./alerts"; // price alerts: the bell on lines, background checks, the Price alerts panel
 import { nseStocks, usStocks } from "./stocks";
 import "./pip"; // the picture-in-picture button
@@ -125,6 +127,8 @@ ws.on("cell:created", ({ id }) => {
 });
 
 bindSymbolCharts(ws);
+bindSyncStatus(ws);
+bindScreenAwake(ws);
 bindPositions(ws);
 startAlerts(ws);
 

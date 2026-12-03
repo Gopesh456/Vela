@@ -15,6 +15,10 @@ interface NativeStore {
     getState(): string;
     /** Save one value (null removes it); a value of shared items is merged into the stored one. */
     put(key: string, value: string | null): void;
+    /** The app's sync with the PC: {ok: when it last succeeded (ms, 0 = not yet), server, wifi}. */
+    syncStatus(): string;
+    /** Sync now, looking for the PC afresh; a 'vela-sync-done' event follows. */
+    syncNow(): void;
 }
 /** The Android app's own store, present only inside the app. */
 const native = (globalThis as { VelaNative?: NativeStore }).VelaNative;
@@ -165,6 +169,7 @@ export function onSavedChange(key: string, cb: () => void): void {
 async function pull(): Promise<void> {
     const fresh = await readAll();
     if (!fresh) return;
+    if (!native) lastOk = Date.now(); // on the PC, reading the server's copy is the sync
     for (const key of new Set([...Object.keys(fresh), ...Object.keys(state)])) {
         if (key in SHARED) {
             const theirs = readItems(key, fresh[key]);
@@ -183,6 +188,50 @@ async function pull(): Promise<void> {
         listeners.get(key)?.forEach((cb) => cb());
     }
 }
+// ── Sync status (the sync button, sync-status.ts) ──
+const LIVE_MS = 15_000; // pages sync every 5 s: a quarter-minute without one means it stopped
+let lastOk = 0;
+
+export interface SyncState {
+    /** Syncing with the other pages and devices right now. */
+    live: boolean;
+    /** When the last sync succeeded (ms), 0 for not yet. */
+    lastOk: number;
+    /** What is going on, for people. */
+    detail: string;
+}
+
+export function syncState(): SyncState {
+    if (native) {
+        const s = JSON.parse(native.syncStatus()) as { ok: number; server: string | null; wifi: boolean };
+        const live = s.ok > 0 && Date.now() - s.ok < LIVE_MS;
+        return {
+            live,
+            lastOk: s.ok,
+            detail: live
+                ? `Syncing live with your PC (${s.server})`
+                : !s.wifi
+                  ? 'Not syncing: this device is on no Wi-Fi or hotspot. It syncs with your PC on the same Wi-Fi, or with the PC joined to its hotspot.'
+                  : "Not syncing: your PC was not found on this network. Open Vela on the PC, on the same Wi-Fi or joined to this phone's hotspot.",
+        };
+    }
+    const live = Date.now() - lastOk < LIVE_MS;
+    return { live, lastOk, detail: live ? 'Syncing live with the server on this PC' : 'Not syncing: the server on this PC is not answering.' };
+}
+
+/** Sync now (the sync button) and answer the state that follows. */
+export async function syncNow(): Promise<SyncState> {
+    if (native) {
+        await new Promise<void>((done) => {
+            const timer = setTimeout(done, 12_000); // a search of the network takes a few seconds at most
+            addEventListener('vela-sync-done', () => (clearTimeout(timer), done()), { once: true });
+            native.syncNow();
+        });
+    }
+    await pull();
+    return syncState();
+}
+
 addEventListener('focus', () => void pull());
 addEventListener('vela-synced', () => void pull());
 setInterval(() => void pull(), 5000);

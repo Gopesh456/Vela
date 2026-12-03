@@ -3,6 +3,7 @@
 // the built-in alerts log. Imported BEFORE the workspace is built, like every contribution.
 import { registerWidgetAction } from '../src/plugin';
 import { TOPBAR_DEFAULT_LEFT, TOPBAR_DEFAULT_RIGHT, type TopbarComposition } from '../src/widget';
+import './sync-status'; // the sync button
 
 registerWidgetAction({
     id: 'dev.home',
@@ -14,7 +15,7 @@ registerWidgetAction({
 });
 
 export const topbar: TopbarComposition = {
-    left: ['dev.home', ...TOPBAR_DEFAULT_LEFT],
+    left: ['dev.home', 'dev.sync', ...TOPBAR_DEFAULT_LEFT], // the sync state first: in sight on a phone too
     right: TOPBAR_DEFAULT_RIGHT.filter((id) => id !== 'alerts'),
 };
 
