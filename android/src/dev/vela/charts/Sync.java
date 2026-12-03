@@ -29,6 +29,7 @@ import java.util.concurrent.TimeUnit;
 final class Sync {
     static final int PORT = 5190; // the PC app's server (scripts/playground-app.ps1)
     private static long lastScan;
+    private static final String LOCAL = "127.0.0.1:" + PORT;
 
     /** Swap shared values with the PC; true when this device's values changed. */
     static synchronized boolean run(Context ctx) {
@@ -36,6 +37,11 @@ final class Sync {
         Store store = Store.get(ctx);
         String host = prefs.getString("server", null);
         String reply = host == null ? null : exchange(host, store.shared().toString(), 2000);
+        if (reply == null && !LOCAL.equals(host)) {
+            // Plugged into the PC with `adb reverse tcp:5190 tcp:5190`: the PC answers here, Wi-Fi or not.
+            reply = exchange(LOCAL, store.shared().toString(), 2000);
+            if (reply != null) prefs.edit().putString("server", host = LOCAL).apply();
+        }
         if (reply == null) {
             if (System.currentTimeMillis() - lastScan < 60_000) return false;
             lastScan = System.currentTimeMillis();

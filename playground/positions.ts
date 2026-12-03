@@ -134,7 +134,12 @@ registerRendererLayer({
                     g.stroke();
                     g.setLineDash([]);
                     const r = pnl(p, lastPrice);
-                    const text = `${title(p)}   P&L ${signed(r.value)} (${signed(r.pct)}%)`;
+                    // The longest wording that leaves room for the × on this chart's width (a phone held upright is narrow).
+                    const pl = `${signed(r.value)} (${signed(r.pct)}%)`;
+                    const text =
+                        [`${title(p)}   P&L ${pl}`, `${p.side.toUpperCase()} @ ${fmtPrice(p.price)}  ${pl}`, pl].find(
+                            (t) => g.measureText(t).width + 14 + CLOSE_W <= coords.width - 8,
+                        ) ?? pl;
                     const ly = Math.min(Math.max(y, 11), coords.height - 11); // keep the label on screen when the entry is scrolled off
                     const w = g.measureText(text).width + 14;
                     g.fillStyle = r.value >= 0 ? theme.upColor : theme.downColor;

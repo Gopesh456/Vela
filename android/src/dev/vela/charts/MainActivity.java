@@ -4,6 +4,8 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.PictureInPictureParams;
+import android.appwidget.AppWidgetManager;
+import android.content.ComponentName;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
@@ -19,6 +21,8 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+
+import org.json.JSONObject;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -56,6 +60,8 @@ public class MainActivity extends Activity {
     private final Runnable syncTask = this::syncNow;
     private WebView web;
     private boolean resumed;
+    private boolean loaded;
+    private String pendingSymbol; // a widget row's symbol, opened once the page is up
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -70,6 +76,13 @@ public class MainActivity extends Activity {
         s.setMediaPlaybackRequiresUserGesture(false);
         web.addJavascriptInterface(new Bridge(), "VelaNative");
         web.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                loaded = true;
+                if (pendingSymbol != null) openSymbol(pendingSymbol);
+                pendingSymbol = null;
+            }
+
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest req) {
                 Uri u = req.getUrl();
@@ -89,10 +102,41 @@ public class MainActivity extends Activity {
             }
         });
         setContentView(web);
-        if (saved == null) web.loadUrl("https://" + HOST + "/workspace.html");
+        // A phone opens on the single chart (a grid of four is too small to use there); a tablet on the grid.
+        String page = getResources().getConfiguration().smallestScreenWidthDp < 600 ? "/widget.html" : "/workspace.html";
+        if (saved == null) web.loadUrl("https://" + HOST + page);
         else web.restoreState(saved);
         AlertService.start(this);
         if (!askForNewerWebView()) askToRunInBackground();
+        handle(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handle(intent);
+    }
+
+    /** A widget row opens its symbol; `pinWidget` offers to put the widget on the home screen. */
+    private void handle(Intent intent) {
+        String symbol = intent.getStringExtra("symbol");
+        if (symbol != null) {
+            if (loaded) openSymbol(symbol);
+            else pendingSymbol = symbol;
+        }
+        if (intent.getBooleanExtra("pinWidget", false)) {
+            AppWidgetManager widgets = getSystemService(AppWidgetManager.class);
+            if (widgets.isRequestPinAppWidgetSupported()) widgets.requestPinAppWidget(new ComponentName(this, WatchlistWidget.class), null, null);
+        }
+    }
+
+    /** Show `symbol` on the active chart, once the page's workspace exists. */
+    private void openSymbol(String symbol) {
+        web.evaluateJavascript(
+                "(function go(n){var w=window.ws||window.__ws;if(w){var c=w.cells().find(function(x){return x.chart===w.chart})||w.cells()[0];c.setSymbol("
+                        + JSONObject.quote(symbol) + ")}else if(n)setTimeout(function(){go(n-1)},300)})(50)",
+                null);
     }
 
     /** The charts' styles need a recent browser engine (nested CSS: Chrome 112). An older system

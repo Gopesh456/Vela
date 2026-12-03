@@ -17,3 +17,8 @@ export const topbar: TopbarComposition = {
     left: ['dev.home', ...TOPBAR_DEFAULT_LEFT],
     right: TOPBAR_DEFAULT_RIGHT.filter((id) => id !== 'alerts'),
 };
+
+/** In the Android app the pages keep the site's layout on a phone too: Vela gives narrow screens
+ *  its touch layout, which moves these tools into menus. Past the screen's width the topbar scrolls
+ *  sideways (the pages' CSS). Touch gestures work in either layout. */
+export const layoutMode: 'desktop' | 'auto' = 'VelaNative' in globalThis ? 'desktop' : 'auto';

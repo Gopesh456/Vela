@@ -49,6 +49,7 @@ public class AlertService extends Service {
     private PowerManager.WakeLock wake;
     private final Map<String, Double> lastPrice = new HashMap<>(); // alert uid → the price at the previous check
     private long lastSync;
+    private int ticks;
     private final Runnable tickTask = this::tick;
 
     static void start(Context ctx) {
@@ -102,9 +103,13 @@ public class AlertService extends Service {
         try {
             if (System.currentTimeMillis() - lastSync > SYNC_MS) {
                 lastSync = System.currentTimeMillis();
-                if (Sync.run(this)) MainActivity.pageChanged();
+                if (Sync.run(this)) {
+                    MainActivity.pageChanged();
+                    WatchlistWidget.refreshAll(this);
+                }
             }
             check();
+            if (++ticks % 4 == 0) WatchlistWidget.refreshAll(this); // the widget's prices, about once a minute
         } catch (RuntimeException e) {
             // a bad value or a failed fetch: try again on the next tick
         } finally {

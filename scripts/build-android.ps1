@@ -62,6 +62,11 @@ Invoke-Tool "$tools\apksigner.bat" sign --ks $ks --ks-pass pass:android --key-pa
 "built $out\vela.apk ($([math]::Round((Get-Item "$out\vela.apk").Length / 1MB, 1)) MB)"
 
 if ($Install) {
-    Invoke-Tool $adb install -r "$out\vela.apk"
-    Invoke-Tool $adb shell am start -n dev.vela.charts/.MainActivity
+    # Every connected device (a phone and a tablet can be plugged in at once).
+    $devices = @(& $adb devices | Select-String "`tdevice$" | ForEach-Object { ($_.Line -split "`t")[0] })
+    if ($devices.Count -eq 0) { throw 'No device connected (adb devices)' }
+    foreach ($d in $devices) {
+        Invoke-Tool $adb -s $d install -r "$out\vela.apk"
+        Invoke-Tool $adb -s $d shell am start -n dev.vela.charts/.MainActivity
+    }
 }

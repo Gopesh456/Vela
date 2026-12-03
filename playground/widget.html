@@ -16,6 +16,14 @@
                 position: absolute;
                 inset: 0;
             }
+            /* The Android app keeps the full toolbar on a phone (topbar.ts layoutMode): past the screen's width it scrolls sideways. */
+            .vela-widget-topbar {
+                overflow-x: auto;
+                scrollbar-width: none;
+            }
+            .vela-widget-topbar::-webkit-scrollbar {
+                display: none;
+            }
         </style>
     </head>
     <body>

@@ -37,6 +37,15 @@
 
         <service android:name=".AlertService" android:exported="false" />
 
+        <!-- The home-screen widget: watchlist and open trades. -->
+        <receiver android:name=".WatchlistWidget" android:exported="true" android:label="Vela watchlist">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info" />
+        </receiver>
+        <service android:name=".WidgetService" android:exported="false" android:permission="android.permission.BIND_REMOTEVIEWS" />
+
         <receiver android:name=".BootReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

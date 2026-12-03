@@ -18,7 +18,7 @@ import { startAlerts } from "./alerts"; // price alerts: the bell on lines, back
 import { nseStocks, usStocks } from "./stocks";
 import "./pip"; // the picture-in-picture button
 import "./watchlist"; // the Watchlist side panel
-import { topbar } from "./topbar"; // the back button, and the bell as the Price alerts panel
+import { layoutMode, topbar } from "./topbar"; // the back button, and the bell as the Price alerts panel
 
 const ws = new VelaWorkspace("#workspace", {
   layout: "4",
@@ -48,6 +48,7 @@ const ws = new VelaWorkspace("#workspace", {
   storage: playgroundStorage(),
   settings: { hidden: ["advanced"] },
   topbar,
+  layoutMode,
 
   // ── The rest of the CHART options (every cell's DEFAULT), at their defaults ───────
   // bars: 500,                      // history depth per cell

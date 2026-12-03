@@ -319,7 +319,9 @@ export class DrawingSettingsPopup {
 
         const el = document.createElement('div');
         el.className = 'vela-dpop';
-        el.style.cssText = `position:absolute;z-index:22;background:${t.background};border:1px solid var(--vela-border);border-radius:var(--vela-radius-lg);box-shadow:var(--vela-shadow);color:${t.textColor};font:var(--vela-font-size-md) ${t.fontFamily};display:flex;flex-direction:column;pointer-events:auto;overflow:hidden;`;
+        // At most the chart's width: on a narrow chart (a phone held upright) the bar's buttons wrap
+        // onto a second row instead of running past the edge, where the last ones (delete) can't be reached.
+        el.style.cssText = `position:absolute;z-index:22;max-width:calc(100% - 8px);background:${t.background};border:1px solid var(--vela-border);border-radius:var(--vela-radius-lg);box-shadow:var(--vela-shadow);color:${t.textColor};font:var(--vela-font-size-md) ${t.fontFamily};display:flex;flex-direction:column;pointer-events:auto;overflow:hidden;`;
         applyChromeTokens(el, t);
         // Engaging any control in the bar dismisses an open color popover / dropdown menu (they live
         // outside `el` and stop their own pointerdowns, so this only fires for the OTHER controls —
@@ -332,7 +334,7 @@ export class DrawingSettingsPopup {
         });
 
         const bar = document.createElement('div');
-        bar.style.cssText = 'display:flex;align-items:center;gap:2px;padding:4px;';
+        bar.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:2px;padding:4px;';
 
         // Leading move handle — drag the whole toolbar anywhere on the chart.
         bar.appendChild(this.dragHandle());
