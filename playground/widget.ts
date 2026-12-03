@@ -21,6 +21,7 @@ import { DemoEngine, DEMO_SCRIPTS } from './demo-engine';
 import { playgroundStorage } from './persistence';
 import { bindPositions } from './positions';
 import { bindSymbolCharts } from './symbol-charts';
+import { bindHistory, tracked } from './history';
 import { bindSyncStatus } from './sync-status'; // the sync button's Live / Offline
 import { bindScreenAwake } from './screen-awake'; // keep the screen on (the Android app) // each symbol's lines and indicators, shared by every page and device
 import { startAlerts } from './alerts'; // price alerts: the bell on lines, background checks, the Price alerts panel
@@ -46,7 +47,8 @@ const ws = new VelaWorkspace('#chart', {
     topbar,
     layoutMode,
     storage,
-    providers: { binance: () => new BinanceProvider(), nse: nseStocks, us: usStocks }, // stocks: Indian (NSE) and US, see stocks.ts
+    // Stocks: Indian (NSE) and US, see stocks.ts. tracked(): older candles load as you scroll back (history.ts).
+    providers: { binance: () => tracked('binance', new BinanceProvider()), nse: () => tracked('nse', nseStocks()), us: () => tracked('us', usStocks()) },
     engines: { demo: () => new DemoEngine() }, // swap for `pine: () => new PineWorkerEngine()` (see the header)
     defaultLanguage: 'demo', // scripts added without a `language` run on the engine above
     // No script manifest: the indicators dialog lists the built-in catalog only. Scripts
@@ -54,7 +56,7 @@ const ws = new VelaWorkspace('#chart', {
     // commented option further down).
 
     // ── The rest of the CHART options, at their defaults — uncomment to play ─────────
-    // bars: 1000,                     // history depth to load (paints progressively: newest window first)
+    bars: 1000, // history depth to load (paints progressively: newest window first); the range chips load more
     // settings: { hidden: ['advanced'] }, // hide settings-dialog entries by id — a tab ('advanced'), a
     //                                 //  group ('canvas.grid'), or a row; ids via chart.renderer.listSettingsIds()
     // data: myBars,                   // offline OHLCV[] — replaces the provider entirely (no fetches, no live)
@@ -101,6 +103,7 @@ const ws = new VelaWorkspace('#chart', {
 void ws.chart.ready().then(() => console.log('[vela-dev] chart ready'));
 bindSymbolCharts(ws);
 bindSyncStatus(ws);
+bindHistory(ws);
 bindScreenAwake(ws);
 bindPositions(ws);
 startAlerts(ws);

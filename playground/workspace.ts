@@ -14,6 +14,7 @@ import { playgroundStorage } from "./persistence";
 import { addSampleMarks } from "./marks";
 import { bindPositions } from "./positions"; // Buy / Sell: your trades on the chart, with live P&L
 import { bindSymbolCharts } from "./symbol-charts";
+import { bindHistory, tracked } from "./history";
 import { bindSyncStatus } from "./sync-status"; // the sync button's Live / Offline
 import { bindScreenAwake } from "./screen-awake"; // keep the screen on (the Android app) // each symbol's lines and indicators, shared by every page and device
 import { startAlerts } from "./alerts"; // price alerts: the bell on lines, background checks, the Price alerts panel
@@ -36,7 +37,8 @@ const ws = new VelaWorkspace("#workspace", {
     sol: { symbol: "SOLUSDT", timeframe: "240" },
     bnb: { symbol: "BNBUSDT", timeframe: "D" },
   },
-  providers: { binance: () => new BinanceProvider(), nse: nseStocks, us: usStocks }, // stocks: Indian (NSE) and US, see stocks.ts
+  // Stocks: Indian (NSE) and US, see stocks.ts. tracked(): older candles load as you scroll back (history.ts).
+  providers: { binance: () => tracked("binance", new BinanceProvider()), nse: () => tracked("nse", nseStocks()), us: () => tracked("us", usStocks()) },
   engines: { demo: () => new DemoEngine() }, // ONE instance per cell (a worker engine would get a thread each)
   defaultLanguage: "demo", // scripts added without a `language` run on the engine above
   // No script manifest: the indicators dialog lists the built-in catalog only.
@@ -53,7 +55,7 @@ const ws = new VelaWorkspace("#workspace", {
   layoutMode,
 
   // ── The rest of the CHART options (every cell's DEFAULT), at their defaults ───────
-  // bars: 500,                      // history depth per cell
+  bars: 1000, // history depth per cell; the range chips load more
   // data: myBars,                   // offline OHLCV[] for every cell — a `cells` entry can override
   // visibleRange: '3M',             // initial window per cell: '1D'…'5Y', 'YTD', 'ALL' or {from,to} ms
   // priceStyle: 'candles',          // default style of every cell — a `cells` entry can override
@@ -128,6 +130,7 @@ ws.on("cell:created", ({ id }) => {
 
 bindSymbolCharts(ws);
 bindSyncStatus(ws);
+bindHistory(ws);
 bindScreenAwake(ws);
 bindPositions(ws);
 startAlerts(ws);

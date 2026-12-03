@@ -6,6 +6,7 @@ All notable changes to Vela, newest first.
 
 ### Fixed
 
+- **A workspace restored from saved state loads the history depth its `bars` option asks for.** A chart brought back from a saved workspace used to load the default 500 bars whatever `bars` said, unless the saved state carried a depth of its own. It now takes `bars`; a depth saved with the chart still wins.
 - **The toolbar of a selected drawing stays within a narrow chart.** On a chart narrower than that toolbar, such as a phone held upright or a small cell of a grid, its buttons now wrap onto a second row instead of running past the chart's edge, so the last ones, delete among them, stay within reach.
 
 ## [0.10.19]

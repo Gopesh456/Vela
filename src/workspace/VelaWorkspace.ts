@@ -2135,7 +2135,9 @@ export class VelaWorkspace {
             }
             if (this.cellsById.has(id)) continue;
             const pooled = this.pool.get(id);
-            const seed: CellBoot = pooled ?? { ...seedDefaults(this.opts), ...(this.opts.cells?.[id] ?? {}) };
+            const fresh = { ...seedDefaults(this.opts), ...(this.opts.cells?.[id] ?? {}) };
+            // A restored cell that saved no history depth takes the options' one, not the built-in 500.
+            const seed: CellBoot = pooled ? { ...pooled, bars: pooled.bars ?? fresh.bars } : fresh;
             this.pool.delete(id); // the slot is live again — its pooled state is consumed
             const cell = new ChartCell(id, this.gridEl, seed, {
                 feed: this.feed,
