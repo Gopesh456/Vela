@@ -16,6 +16,7 @@ function register(live: boolean): void {
     registerWidgetAction({
         id: 'dev.sync',
         target: 'topbar',
+        mobile: 'bar', // a phone's bottom bar: the sync state in sight
         label: live ? 'Live' : 'Offline',
         icon: live ? 'sync-live' : 'sync-off',
         run: (ctx) => {

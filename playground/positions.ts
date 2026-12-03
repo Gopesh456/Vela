@@ -256,6 +256,7 @@ for (const side of ['buy', 'sell'] as const) {
     registerWidgetAction({
         id: `dev.${side}`,
         target: 'topbar',
+        mobile: 'bar', // a phone's bottom bar, not its three-dots menu
         label: side === 'buy' ? 'Buy' : 'Sell',
         icon: side === 'buy' ? 'arrow-up' : 'arrow-down',
         run: (ctx) => openTrade(ctx, side),
