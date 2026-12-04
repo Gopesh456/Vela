@@ -1,57 +1,113 @@
-// The multi-chart page's two touch-friendly tools: "Charts" steps the grid through 1, 2 and 4
-// charts (two side by side on a wide screen, stacked on a phone held upright), and "Move chart"
-// moves the selected chart to the next place in the grid. A mouse can also drag a chart by the
-// handle that appears near its bottom; a touchscreen has no hover to show that handle.
-import { registerIcon, registerWidgetAction } from '../src/plugin';
+// Moving and deleting charts on the multi-chart page by touch: hold the top strip of a chart (its
+// name) until it is outlined, then drag it onto another chart and let go to swap the two, or let go
+// on the same chart to delete it (the grid steps down 4 → 3 → 2 → 1). The rest of a chart keeps
+// its own touch gestures (pan; hold for the crosshair). A mouse drags charts by the handle Vela
+// shows near their bottom.
+import { toast } from '@luxalgo/vela-ui/toast';
+import { registerLayout } from '../src/workspace';
 import type { VelaWorkspace } from '../src/workspace';
 
-registerIcon(
-    'charts-grid',
-    '<svg viewBox="0 0 16 16" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg>',
-);
-registerIcon(
-    'move-chart',
-    '<svg viewBox="0 0 16 16" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 5.5h9M9 3l2.5 2.5L9 8M13.5 10.5h-9M7 8l-2.5 2.5L7 13"/></svg>',
-);
+const HOLD_MS = 450;
+const STRIP_PX = 40; // the top of a chart: its name and price line
+const SLOP_PX = 8; // a finger that moves more than this before the hold is a pan, not a hold
 
-let ws: VelaWorkspace | null = null;
-const count = (id: string): number => (id === '1' ? 1 : id.startsWith('2') ? 2 : id === '4' ? 4 : 0);
+const slots = (n: number): Array<{ id: string }> => Array.from({ length: n }, (_, i) => ({ id: `c${i + 1}` }));
+registerLayout({ id: '3h', label: '3 side by side', cols: [1, 1, 1], rows: [1], cells: slots(3) });
+registerLayout({ id: '3v', label: '3 stacked', cols: [1], rows: [1, 1, 1], cells: slots(3) });
 
-registerWidgetAction({
-    id: 'dev.charts',
-    target: 'topbar',
-    label: 'Charts: 1 · 2 · 4',
-    icon: 'charts-grid',
-    when: () => ws !== null,
-    run: (ctx) => {
-        if (!ws) return;
-        const next = { 1: 2, 2: 4, 4: 1 }[count(ws.layout.id) as 1 | 2 | 4] ?? 1;
-        const id = next === 2 ? (innerWidth > innerHeight ? '2h' : '2v') : String(next);
-        ws.setLayout(id);
-        ctx.toast(next === 1 ? '1 chart' : `${next} charts`, 'info');
-    },
-});
+const style = document.createElement('style');
+style.textContent = `
+.dev-picked { outline: 2px solid #2962ff; outline-offset: -2px; }
+.dev-drop { outline: 2px dashed #f0f3fa; outline-offset: -2px; }
+`;
+document.head.append(style);
 
-registerWidgetAction({
-    id: 'dev.move-chart',
-    target: 'topbar',
-    label: 'Move chart',
-    icon: 'move-chart',
-    when: () => ws !== null,
-    run: (ctx) => {
-        if (!ws) return;
+/** Call once the multi-chart page's workspace exists. */
+export function bindWorkspaceTools(ws: VelaWorkspace): void {
+    const cellAt = (x: number, y: number) => ws.cells().find((c) => {
+        const r = c.host.getBoundingClientRect();
+        return x >= r.left && x < r.right && y >= r.top && y < r.bottom;
+    });
+    const wide = (): boolean => innerWidth > innerHeight;
+
+    /** Take the chart out of the grid: it moves to the last place, and the grid loses that place. */
+    const remove = (id: string): void => {
         const order = ws.cells().map((c) => c.id);
         if (order.length < 2) {
-            ctx.toast('Show 2 or 4 charts to move one', 'info');
+            toast('The last chart stays', { description: 'Add charts with the layout button, then remove the ones you don’t need.' });
             return;
         }
-        const from = order.indexOf(ws.active.id);
-        ws.swapCells(ws.active.id, order[(from + 1) % order.length]!); // the selected chart stays selected, one place on
-    },
-});
+        ws.swapCells(id, order[order.length - 1]!);
+        if (ws.active.id === id) ws.setActiveCell(order.find((o) => o !== id)!); // a shrink always keeps the selected chart
+        const next = order.length - 1;
+        ws.setLayout(next === 1 ? '1' : `${next}${wide() ? 'h' : 'v'}`);
+    };
 
-/** Call once the multi-chart page's workspace exists: shows its two buttons. */
-export function bindWorkspaceTools(workspace: VelaWorkspace): void {
-    ws = workspace;
-    workspace.refreshActions();
+    let pending: { id: number; x: number; y: number; cell: string; timer: number } | null = null;
+    let held: { id: number; cell: string; over: string | null } | null = null;
+    const mark = (cell: string | null, cls: string): void => {
+        document.querySelectorAll(`.${cls}`).forEach((e) => e.classList.remove(cls));
+        if (cell) ws.cell(cell)?.host.classList.add(cls);
+    };
+    const end = (): void => {
+        if (pending) clearTimeout(pending.timer);
+        pending = null;
+        held = null;
+        mark(null, 'dev-picked');
+        mark(null, 'dev-drop');
+    };
+
+    ws.root.addEventListener(
+        'pointerdown',
+        (e) => {
+            if (e.pointerType === 'mouse') return;
+            const cell = cellAt(e.clientX, e.clientY);
+            if (!cell || e.clientY - cell.host.getBoundingClientRect().top > STRIP_PX) return;
+            e.stopPropagation(); // a touch on the strip is this gesture's alone: no pan, no crosshair hold
+            end();
+            pending = {
+                id: e.pointerId,
+                x: e.clientX,
+                y: e.clientY,
+                cell: cell.id,
+                timer: window.setTimeout(() => {
+                    if (!pending) return;
+                    held = { id: pending.id, cell: pending.cell, over: null };
+                    pending = null;
+                    mark(held.cell, 'dev-picked');
+                    navigator.vibrate?.(20);
+                }, HOLD_MS),
+            };
+        },
+        { capture: true },
+    );
+    ws.root.addEventListener(
+        'pointermove',
+        (e) => {
+            if (pending && e.pointerId === pending.id && Math.hypot(e.clientX - pending.x, e.clientY - pending.y) > SLOP_PX) end();
+            if (!held || e.pointerId !== held.id) return;
+            e.stopPropagation(); // while a chart is held, the finger moves it, not the candles
+            e.preventDefault();
+            const over = cellAt(e.clientX, e.clientY)?.id ?? null;
+            held.over = over && over !== held.cell ? over : null;
+            mark(held.over, 'dev-drop');
+        },
+        { capture: true },
+    );
+    const release = (e: PointerEvent): void => {
+        if (pending && e.pointerId === pending.id) return end();
+        if (!held || e.pointerId !== held.id) return;
+        e.stopPropagation();
+        const { cell, over } = held;
+        end();
+        if (e.type === 'pointercancel') return;
+        if (over) return ws.swapCells(cell, over);
+        toast('Delete this chart?', {
+            description: `${ws.cell(cell)?.chart.market.symbol ?? 'This chart'} leaves the grid`,
+            duration: 8000,
+            action: { label: 'Delete', onClick: () => remove(cell) },
+        });
+    };
+    ws.root.addEventListener('pointerup', release, { capture: true });
+    ws.root.addEventListener('pointercancel', release, { capture: true });
 }

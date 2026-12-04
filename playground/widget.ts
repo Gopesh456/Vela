@@ -183,6 +183,7 @@ let codeRun: HTMLButtonElement | null = null;
 registerWidgetAction({
     id: 'dev.code',
     target: 'topbar',
+    order: -1, // first: left of picture-in-picture
     label: 'Code',
     icon: 'code',
     run: (ctx) => {

@@ -19,6 +19,7 @@ function register(on: boolean): void {
     registerWidgetAction({
         id: 'dev.screen',
         target: 'topbar',
+        iconOnly: true,
         label: on ? 'Screen stays on' : 'Keep screen on',
         icon: on ? 'screen-on' : 'screen-auto',
         when: () => screen !== null,

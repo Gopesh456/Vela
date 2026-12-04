@@ -269,6 +269,8 @@ for (const side of ['buy', 'sell'] as const) {
         target: 'topbar',
         mobile: 'bar', // a phone's bottom bar, not its three-dots menu
         label: side === 'buy' ? 'Buy' : 'Sell',
+        iconOnly: true,
+        order: side === 'buy' ? 1 : 2, // after Code (widget.ts) and picture-in-picture
         icon: side === 'buy' ? 'arrow-up' : 'arrow-down',
         run: (ctx) => openTrade(ctx, side),
     });

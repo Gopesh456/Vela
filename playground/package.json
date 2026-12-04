@@ -1,0 +1,5 @@
+{
+  "//": "The pages register their tools, panels and layers on import (registerSidePanel, registerWidgetAction): vite build must keep every module the pages import, against the root package.json sideEffects: false.",
+  "private": true,
+  "sideEffects": true
+}
