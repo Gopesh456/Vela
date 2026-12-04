@@ -4,7 +4,8 @@
 // them in the background, on screen or not, and an alert that fires on one device notifies on
 // all of them (the app notifies through Android itself, even while it is closed). Moving the line
 // moves its alert; deleting the line deletes it. A fired alert stays listed until you remove it.
-import { registerDrawingAction, registerSidePanel } from '../src/plugin';
+import { registerDrawingAction, registerLegendAction, registerSidePanel } from '../src/plugin';
+import { bandSpecs } from '../src/core/native-indicators/classics/bands';
 import { createButton } from '../src/ui';
 import type { VelaWorkspace } from '../src/workspace';
 import { toast } from '@luxalgo/vela-ui/toast';
@@ -23,6 +24,10 @@ interface Alert {
     provider?: string;
     ticker?: string;
     triggered?: { at: number; price: number; level: number; by: string };
+    /** A SuperTrend alert: fires when the price crosses the SuperTrend of `timeframe` (its trend flips on a closed candle). */
+    kind?: 'supertrend';
+    timeframe?: string;
+    settings?: { atrLength: number; mult: number };
 }
 
 const KEY = 'vela-play:alerts';
@@ -129,10 +134,37 @@ async function priceOf(symbol: string): Promise<number | undefined> {
     return bars[bars.length - 1]?.close;
 }
 
+// ── SuperTrend alerts ──
+// The same SuperTrend the chart draws (Vela's own calculation), on closed candles: the forming one can still flip back.
+const SUPERTREND = bandSpecs.find((x) => x.type === 'supertrend')!;
+const lastTrend = new Map<string, number>(); // alert uid → the trend at the last closed candle (1 up, -1 down)
+const stLevel = new Map<string, { level: number; trend: number }>(); // for the panel
+let checks = 0;
+
+async function superTrend(a: Alert): Promise<{ trend: number; level: number; close: number } | undefined> {
+    const provider = a.provider && ws?.chart.data.providerInstance(a.provider);
+    if (!provider || !a.ticker) return undefined;
+    const closed = (await provider.getBars(a.ticker, a.timeframe ?? '60', { limit: 300 })).slice(0, -1);
+    const i = closed.length - 1;
+    if (i < 1) return undefined;
+    const [up, down] = SUPERTREND.compute(closed, { atrLength: a.settings?.atrLength ?? 10, mult: a.settings?.mult ?? 3 }).plots;
+    const u = up!.values[i]!;
+    const d = down!.values[i]!;
+    if (!Number.isFinite(u) && !Number.isFinite(d)) return undefined;
+    return { trend: Number.isFinite(u) ? 1 : -1, level: Number.isFinite(u) ? u : d, close: closed[i]!.close };
+}
+
+/** The words for a fired alert, wherever it fired. */
+const crossed = (a: Alert, t: NonNullable<Alert['triggered']>): string =>
+    a.kind === 'supertrend'
+        ? `${a.symbol.replace(/^[^:]+:/, '')} crossed ${t.price > t.level ? 'above' : 'below'} its SuperTrend (${a.timeframe}) at ${fmtPrice(t.level)}`
+        : `${a.symbol} crossed ${t.price > t.level ? 'above' : 'below'} ${fmtPrice(t.level)} (now ${fmtPrice(t.price)})`;
+
 let checking = false;
 async function check(): Promise<void> {
     if (checking || alerts.length === 0) return;
     checking = true;
+    checks++;
     try {
         const prices = new Map<string, Promise<number | undefined>>(); // one fetch per symbol
         let moved = false;
@@ -142,6 +174,20 @@ async function check(): Promise<void> {
                 if (r) [a.provider, a.ticker, moved] = [r.provider, r.ticker, true]; // older alerts: name the price source
             }
             if (a.triggered) continue;
+            if (a.kind === 'supertrend') {
+                // Checked by every page, the app's included (its Android side checks price levels only), every 15 s.
+                if (checks % 3 !== 0) continue;
+                const st = await superTrend(a).catch(() => undefined);
+                if (!st) continue;
+                stLevel.set(a.uid, st);
+                const before = lastTrend.get(a.uid);
+                lastTrend.set(a.uid, st.trend);
+                if (before !== undefined && before !== st.trend) {
+                    a.triggered = { at: Date.now(), price: st.close, level: st.level, by: DEVICE };
+                    moved = true;
+                }
+                continue;
+            }
             if (!prices.has(a.symbol)) prices.set(a.symbol, priceOf(a.symbol).catch(() => undefined));
             const [level, now] = [levelOf(a), await prices.get(a.symbol)];
             if (level !== a.price) [a.price, moved] = [level, true]; // the line moved: keep the level for the other devices
@@ -173,7 +219,7 @@ function announceFired(): void {
         const t = a.triggered!;
         if (Date.now() - t.at > 86_400_000) continue; // a day late: listed as fired, without the alarm
         const where = t.by === DEVICE ? '' : ` (on ${t.by} at ${new Date(t.at).toLocaleTimeString()})`;
-        const text = `${a.symbol} crossed ${t.price > t.level ? 'above' : 'below'} ${fmtPrice(t.level)} (now ${fmtPrice(t.price)})${where}`;
+        const text = `${crossed(a, t)}${where}`;
         ws?.toast(text, 'success', 15_000);
         alarm();
         if ('Notification' in window && Notification.permission === 'granted') new Notification('Vela price alert', { body: text });
@@ -242,6 +288,39 @@ registerDrawingAction({
     },
 });
 
+// ── The bell on a SuperTrend's legend row: alert when the price crosses it ──
+registerLegendAction({
+    id: 'dev.supertrend-alert',
+    icon: 'bell',
+    tooltip: 'Alert when the price crosses this SuperTrend (click again to cancel)',
+    when: (indicator) => /supertrend/i.test(indicator.title),
+    run: (ctx, indicator) => {
+        const r = ctx.chart.data.resolve(ctx.symbol);
+        if (!r) return;
+        const timeframe = ctx.timeframe;
+        const armed = alerts.find((a) => a.kind === 'supertrend' && !a.triggered && a.provider === r.provider && a.ticker === r.ticker && a.timeframe === timeframe);
+        if (armed) {
+            cancel(armed);
+            ctx.toast('SuperTrend alert cancelled', 'info');
+            return;
+        }
+        const inputs = ctx.chart.indicators().find((h) => h.id === indicator.id)?.inputValues() ?? {};
+        alerts.push({
+            uid: crypto.randomUUID(),
+            id: 'supertrend',
+            symbol: ctx.symbol,
+            provider: r.provider,
+            ticker: r.ticker,
+            kind: 'supertrend',
+            timeframe,
+            settings: { atrLength: Number(inputs.atrLength ?? 10), mult: Number(inputs.mult ?? 3) },
+        });
+        changed();
+        void check(); // record the current trend now
+        ctx.toast(`Alert set: ${ctx.symbol.replace(/^[^:]+:/, '')} crossing its SuperTrend (${timeframe})`, 'success');
+    },
+});
+
 // ── The Price alerts panel: the topbar bell (the pages leave out the built-in one, see topbar.ts) ──
 registerSidePanel({
     id: 'dev.alerts',
@@ -282,7 +361,8 @@ registerSidePanel({
                 return;
             }
             for (const a of alerts) {
-                const level = levelOf(a);
+                const st = a.kind === 'supertrend' ? stLevel.get(a.uid) : undefined;
+                const level = a.kind === 'supertrend' ? st?.level : levelOf(a);
                 const now = lastPrice.get(a);
                 const row = document.createElement('div');
                 row.className = 'wl-row';
@@ -298,7 +378,9 @@ registerSidePanel({
                         'wl-desc',
                         fired
                             ? `Fired ${new Date(fired.at).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })} on ${fired.by}`
-                            : level === undefined
+                            : a.kind === 'supertrend'
+                              ? `SuperTrend ${a.timeframe} · ${st ? (st.trend > 0 ? 'uptrend' : 'downtrend') : 'checking…'}`
+                              : level === undefined
                               ? 'Level not synced yet'
                               : now === undefined
                                 ? 'Waiting for the price…'
