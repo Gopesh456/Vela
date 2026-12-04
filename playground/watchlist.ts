@@ -33,7 +33,7 @@ interface Quote {
 
 /** A quote; null when the source has none; undefined while no source knows the symbol yet
  *  (a provider's symbol list can still be loading). */
-async function fetchQuote(ctx: WidgetContext, symbol: string): Promise<Quote | null | undefined> {
+export async function fetchQuote(ctx: WidgetContext, symbol: string): Promise<Quote | null | undefined> {
     const r = ctx.chart.data.resolve(symbol);
     const provider = r && ctx.chart.data.providerInstance(r.provider);
     if (!r || !provider) return undefined;

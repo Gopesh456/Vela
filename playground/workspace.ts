@@ -15,6 +15,9 @@ import { addSampleMarks } from "./marks";
 import { bindPositions } from "./positions"; // Buy / Sell: your trades on the chart, with live P&L
 import { bindSymbolCharts } from "./symbol-charts";
 import { bindHistory, tracked } from "./history";
+import { bindTitleTicker } from "./title-ticker"; // the live price in the window title
+import { bindWorkspaceTools } from "./workspace-tools"; // Charts 1/2/4 and Move chart
+import "./trades-panel"; // the Trades side panel
 import { bindSyncStatus } from "./sync-status"; // the sync button's Live / Offline
 import { bindScreenAwake } from "./screen-awake"; // keep the screen on (the Android app) // each symbol's lines and indicators, shared by every page and device
 import { startAlerts } from "./alerts"; // price alerts: the bell on lines, background checks, the Price alerts panel
@@ -130,6 +133,8 @@ ws.on("cell:created", ({ id }) => {
 bindSymbolCharts(ws);
 bindSyncStatus(ws);
 bindHistory(ws);
+bindTitleTicker(ws);
+bindWorkspaceTools(ws);
 bindScreenAwake(ws);
 bindPositions(ws);
 startAlerts(ws);

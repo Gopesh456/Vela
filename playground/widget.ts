@@ -22,6 +22,8 @@ import { playgroundStorage } from './persistence';
 import { bindPositions } from './positions';
 import { bindSymbolCharts } from './symbol-charts';
 import { bindHistory, tracked } from './history';
+import { bindTitleTicker } from './title-ticker'; // the live price in the window title
+import './trades-panel'; // the Trades side panel
 import { bindSyncStatus } from './sync-status'; // the sync button's Live / Offline
 import { bindScreenAwake } from './screen-awake'; // keep the screen on (the Android app) // each symbol's lines and indicators, shared by every page and device
 import { startAlerts } from './alerts'; // price alerts: the bell on lines, background checks, the Price alerts panel
@@ -103,6 +105,7 @@ void ws.chart.ready().then(() => console.log('[vela-dev] chart ready'));
 bindSymbolCharts(ws);
 bindSyncStatus(ws);
 bindHistory(ws);
+bindTitleTicker(ws);
 bindScreenAwake(ws);
 bindPositions(ws);
 startAlerts(ws);

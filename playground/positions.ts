@@ -10,7 +10,7 @@ import { getSaved, onSavedChange, setSaved } from './saved';
 import type { VelaWorkspace } from '../src/workspace';
 
 type Side = 'buy' | 'sell';
-interface Position {
+export interface Position {
     id: string;
     symbol: string;
     side: Side;
@@ -22,7 +22,15 @@ interface Position {
 
 const KEY = 'vela-play:positions';
 let positions: Position[] = load();
-onSavedChange(KEY, () => (positions = load())); // another page changed them
+onSavedChange(KEY, () => {
+    positions = load(); // another page or device changed them
+    changed();
+});
+/** Whoever lists the trades (the Trades panel) hears of every change. */
+const listeners = new Set<() => void>();
+export const onPositionsChange = (cb: () => void): (() => boolean) => (listeners.add(cb), () => listeners.delete(cb));
+const changed = (): void => listeners.forEach((cb) => cb());
+export const allPositions = (): readonly Position[] => positions;
 const lastPrices = new Map<string, number>(); // symbol → its latest close, from the layer's last frame
 let symbolOf = (_canvas: HTMLCanvasElement): string | undefined => undefined;
 
@@ -38,7 +46,10 @@ function load(): Position[] {
         return [];
     }
 }
-const save = (): void => setSaved(KEY, JSON.stringify(positions));
+function save(): void {
+    setSaved(KEY, JSON.stringify(positions));
+    changed();
+}
 
 /** Unrealised profit/loss at `price`: the amount, and the percent of the money put in. */
 export function pnl(p: Pick<Position, 'side' | 'price' | 'amount'>, price: number): { value: number; pct: number } {
@@ -59,7 +70,7 @@ const signed = (n: number): string => (n >= 0 ? '+' : '') + fmt(n);
 const title = (p: Position): string => `${p.side.toUpperCase()} ${fmt(p.amount / p.price, 4)} @ ${fmtPrice(p.price)}`;
 
 /** Delete a position, with an Undo on the notice. */
-function removePosition(id: string): void {
+export function removePosition(id: string): void {
     const p = positions.find((x) => x.id === id);
     if (!p) return;
     positions = positions.filter((x) => x.id !== id);

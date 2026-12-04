@@ -323,6 +323,12 @@ public class MainActivity extends Activity {
             ui.post(() -> MainActivity.this.keepScreenOn(on));
         }
 
+        /** The page's title (the selected chart's live price): shown on the recent-apps screen. */
+        @JavascriptInterface
+        public void setTitle(String title) {
+            ui.post(() -> setTaskDescription(new android.app.ActivityManager.TaskDescription(title)));
+        }
+
         @JavascriptInterface
         public void pip() {
             ui.post(() -> enterPictureInPictureMode(new PictureInPictureParams.Builder().build()));
