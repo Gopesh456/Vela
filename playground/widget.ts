@@ -28,6 +28,7 @@ import { bindSyncStatus } from './sync-status'; // the sync button's Live / Offl
 import { bindScreenAwake } from './screen-awake'; // keep the screen on (the Android app) // each symbol's lines and indicators, shared by every page and device
 import { startAlerts } from './alerts'; // price alerts: the bell on lines, background checks, the Price alerts panel
 import { nseStocks, usStocks } from './stocks';
+import './liquidity'; // the Buyside & Sellside Liquidity indicator
 import './pip'; // the picture-in-picture button
 import './watchlist'; // the Watchlist side panel
 import { topbar } from './topbar'; // the back button, and the bell as the Price alerts panel
