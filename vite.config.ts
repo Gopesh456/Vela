@@ -30,7 +30,7 @@ export default defineConfig({
         outDir: '../android/assets/www',
         emptyOutDir: true,
         target: 'es2022',
-        rollupOptions: { input: ['playground/index.html', 'playground/widget.html', 'playground/workspace.html'] },
+        rollupOptions: { input: ['playground/index.html', 'playground/widget.html', 'playground/workspace.html', 'playground/journal.html'] },
     },
     // playgroundState: what the playground saves, kept in a file (outside `root`, so writing it reloads nothing).
     plugins: [velaUiSource(), playgroundState(new URL('.playground-state.json', import.meta.url))],

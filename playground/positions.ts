@@ -8,6 +8,8 @@ import { Dialog, createButton, createInput } from '../src/ui';
 import { toast } from '@luxalgo/vela-ui/toast';
 import { getSaved, onSavedChange, setSaved } from './saved';
 import type { VelaWorkspace } from '../src/workspace';
+import type { Vela } from '../src';
+import { symbolKey } from './symbol-charts';
 
 type Side = 'buy' | 'sell';
 export interface Position {
@@ -32,7 +34,9 @@ export const onPositionsChange = (cb: () => void): (() => boolean) => (listeners
 const changed = (): void => listeners.forEach((cb) => cb());
 export const allPositions = (): readonly Position[] => positions;
 const lastPrices = new Map<string, number>(); // symbol → its latest close, from the layer's last frame
-let symbolOf = (_canvas: HTMLCanvasElement): string | undefined => undefined;
+let chartOf = (_canvas: HTMLCanvasElement): Vela | undefined => undefined;
+/** Whether a trade belongs to a chart's symbol, however either is written (NVDA, NASDAQ:NVDA, us:NVDA). */
+const sameSymbol = (chart: Vela, a: string, b: string): boolean => a === b || symbolKey(chart, a) === symbolKey(chart, b);
 
 function load(): Position[] {
     try {
@@ -61,7 +65,7 @@ console.assert(pnl({ side: 'sell', price: 100, amount: 1000 }, 110).value === -1
 
 /** Call once the workspace exists: each chart cell's layer paints the positions of that cell's symbol. */
 export function bindPositions(ws: VelaWorkspace): void {
-    symbolOf = (canvas) => ws.cells().find((c) => c.host.contains(canvas))?.chart.market.symbol;
+    chartOf = (canvas) => ws.cells().find((c) => c.host.contains(canvas))?.chart;
 }
 
 const fmt = (n: number, digits = 2): string => n.toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits });
@@ -127,14 +131,15 @@ registerRendererLayer({
                 g.setTransform(dpr, 0, 0, dpr, 0, 0);
                 g.clearRect(0, 0, canvas.width / dpr, canvas.height / dpr);
                 closeBoxes = [];
-                const symbol = symbolOf(canvas);
+                const chart = chartOf(canvas);
+                const symbol = chart?.market.symbol;
                 const lastPrice = bars[bars.length - 1]?.close;
-                if (lastPrice === undefined || !symbol) return;
+                if (lastPrice === undefined || !symbol || !chart) return;
                 lastPrices.set(symbol, lastPrice);
                 g.font = `600 11px ${theme.fontFamily}`;
                 g.textBaseline = 'middle';
                 for (const p of positions) {
-                    if (p.symbol !== symbol) continue;
+                    if (!sameSymbol(chart, p.symbol, symbol)) continue;
                     const y = Math.round(coords.priceToY(p.price, scale, bounds)) + 0.5;
                     g.strokeStyle = p.side === 'buy' ? theme.upColor : theme.downColor;
                     g.lineWidth = 1;
@@ -220,7 +225,7 @@ function openTrade(ctx: WidgetContext, side: Side): void {
     list.style.cssText = 'display:grid;gap:4px;margin-top:12px;font-size:var(--vela-font-size-md);';
     const renderList = (): void => {
         list.replaceChildren();
-        const mine = positions.filter((p) => p.symbol === symbol);
+        const mine = positions.filter((p) => sameSymbol(ctx.chart, p.symbol, symbol));
         if (mine.length === 0) return;
         const head = document.createElement('div');
         head.textContent = `Your positions on ${symbol}`;

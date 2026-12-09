@@ -41,11 +41,14 @@ const list = (id: (x: unknown) => string): Shape => ({
     split: (v) => (Array.isArray(v) ? v.map((x): [string, unknown] => [id(x), x]) : []),
     join: (items) => items.map(([, v]) => v),
 });
+const entries: Shape = { split: (v) => (v && typeof v === 'object' ? Object.entries(v) : []), join: (items) => Object.fromEntries(items) };
 const SHARED: Record<string, Shape> = {
     'vela-play:positions': list((p) => (p as { id: string }).id),
+    'vela-play:journal': list((f) => (f as { id: string }).id),
+    'vela-play:journal-rates': entries,
     'vela-play:alerts': list((a) => (a as { uid?: string }).uid ?? `${(a as { symbol: string }).symbol}|${(a as { id: string }).id}`), // alerts.ts gives older alerts this same uid
     'vela-play:watchlist': list((s) => s as string),
-    'vela-play:charts': { split: (v) => (v && typeof v === 'object' ? Object.entries(v) : []), join: (items) => Object.fromEntries(items) },
+    'vela-play:charts': entries,
 };
 
 const TOMBSTONE_MS = 30 * 86_400_000; // shortcut: a device offline longer than this can bring a deleted item back
