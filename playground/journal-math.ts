@@ -15,9 +15,10 @@ export interface Fill {
     market: Market;
     side: 'buy' | 'sell';
     qty: number;
-    /** The price per share the order filled at. */
+    /** The limit price the order was placed at. */
     price: number;
-    /** What the order was worth, as the broker shows it (default qty × price). */
+    /** What the order was worth before charges, as the broker debits or credits it (default
+     *  qty × price). Profit is worked out from it: value / qty is the price actually paid. */
     value: number;
     product: 'delivery' | 'intraday';
     note?: string;
@@ -151,6 +152,7 @@ export function ledger(fills: readonly Fill[], rates: Rates): Ledger {
         if (f.side === 'sell' && f.product === 'delivery') soldToday.add(dpKey);
         charges.set(f.id, c);
         const perShare = f.qty > 0 ? c.total / f.qty : 0;
+        const fillPrice = f.qty > 0 && f.value > 0 ? f.value / f.qty : f.price;
         const sign = f.side === 'buy' ? 1 : -1;
         const queue = lots.get(key) ?? [];
         lots.set(key, queue);
@@ -173,11 +175,11 @@ export function ledger(fills: readonly Fill[], rates: Rates): Ledger {
         if (qty > 0) {
             const entry = cost / qty;
             const direction = sign === -1 ? 'long' : 'short';
-            const gross = (f.price - entry) * qty * (direction === 'long' ? 1 : -1);
+            const gross = (fillPrice - entry) * qty * (direction === 'long' ? 1 : -1);
             const fees = costCharges + qty * perShare;
-            closed.push({ fillId: f.id, date: f.date, symbol: f.symbol, market: f.market, direction, qty, entry, exit: f.price, opened, gross, charges: fees, net: gross - fees });
+            closed.push({ fillId: f.id, date: f.date, symbol: f.symbol, market: f.market, direction, qty, entry, exit: fillPrice, opened, gross, charges: fees, net: gross - fees });
         }
-        if (left > 1e-12) queue.push({ qty: sign * left, price: f.price, costPerShare: perShare, date: f.date });
+        if (left > 1e-12) queue.push({ qty: sign * left, price: fillPrice, costPerShare: perShare, date: f.date });
     }
     const open: Holding[] = [];
     for (const [key, queue] of lots) {

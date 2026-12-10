@@ -53,6 +53,15 @@ describe('journal ledger', () => {
         expect(open).toEqual([{ symbol: 'RELIANCE', market: 'IN', qty: 5, avg: 120, charges: 0 }]);
         expect(sumBy(closed, (d) => d.slice(0, 7)).get('2026-12')!.net).toBeCloseTo(350);
     });
+    it('works profit out from the order value, the amount paid before charges', () => {
+        const fills = [fill({ side: 'buy', qty: 4, price: 100, value: 398 }), fill({ side: 'sell', qty: 4, price: 110, value: 441 })];
+        const { closed, charges } = ledger(fills, ZERO);
+        expect(closed[0]!.entry).toBeCloseTo(99.5);
+        expect(closed[0]!.exit).toBeCloseTo(110.25);
+        expect(closed[0]!.gross).toBeCloseTo(43);
+        expect(ledger(fills, DEFAULT_RATES).charges.get(fills[0]!.id)!.brokerage).toBeCloseTo(2); // charged on 398, not 400
+        expect(charges.size).toBe(2);
+    });
     it('closes a short with a later buy', () => {
         const { closed, open } = ledger([fill({ side: 'sell', qty: 4, price: 50, product: 'intraday' }), fill({ side: 'buy', qty: 4, price: 45, product: 'intraday' })], ZERO);
         expect(closed[0]!.direction).toBe('short');

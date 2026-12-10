@@ -14,6 +14,7 @@ import { createToaster, toast } from '@luxalgo/vela-ui/toast';
 import { createButton, createToggleGroup, ensureUIHost, Input, NumberInput } from '../src/ui';
 import { DARK_THEME } from '../src/core/theme';
 import { byTime, chargesOf, DEFAULT_RATES, fromCsv, ledger, maxDrawdown, sumBy, toCsv, type Charges, type Closed, type Fill, type Holding, type Market, type Rates } from './journal-math';
+import type { SymbolDescriptor } from '../src';
 import { getSaved, onSavedChange, setSaved } from './saved';
 import { nseStocks, usStocks } from './stocks';
 
@@ -83,6 +84,13 @@ style.textContent = `
 .jr-native:focus { outline: 2px solid var(--vela-accent); outline-offset: -1px; }
 .jr-cost { font-size: 12px; color: var(--vela-fg-muted); line-height: 1.6; background: var(--vela-surface-elev, transparent); border: 1px dashed var(--vela-border-soft); border-radius: 6px; padding: 8px 10px; }
 .jr-cost b { color: var(--vela-fg-bright); font-weight: 600; }
+.jr-suggest-wrap { position: relative; }
+.jr-suggest { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 20; display: grid; padding: 4px; max-height: 300px; overflow: auto; background: var(--vela-surface-elev); border: 1px solid var(--vela-border); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); }
+.jr-suggest[hidden] { display: none; }
+.jr-suggest button { all: unset; box-sizing: border-box; display: flex; align-items: baseline; gap: 10px; padding: 7px 8px; border-radius: 6px; cursor: pointer; font-size: 13px; min-width: 0; }
+.jr-suggest button:hover, .jr-suggest button[data-active] { background: var(--vela-hover); }
+.jr-suggest b { color: var(--vela-fg-bright); font-weight: 600; flex: none; }
+.jr-suggest span { color: var(--vela-fg-muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .jr-actions { display: flex; gap: 8px; justify-content: flex-end; }
 .jr-nav { display: flex; align-items: center; gap: 2px; margin-bottom: 8px; }
 .jr-nav b { flex: 1; font-size: 13px; color: var(--vela-fg-bright); }
@@ -165,14 +173,78 @@ const form = (() => {
     const date = native('date');
     const time = native('time');
     const symbol = new Input({ placeholder: 'RELIANCE, TCS, NVDA…', fill: true, onChange: () => preview() });
+    // Suggestions from the market's symbol list, as you type: ticker first, then company name.
+    const stockWrap = el('div', 'jr-suggest-wrap');
+    const list = el('div', 'jr-suggest');
+    list.hidden = true;
+    list.setAttribute('role', 'listbox');
+    stockWrap.append(symbol.el, list);
+    let matches: SymbolDescriptor[] = [];
+    let active = -1;
+    const pick = (s: SymbolDescriptor): void => {
+        symbol.setValue(s.ticker);
+        list.hidden = true;
+        preview();
+    };
+    const paint = (): void => {
+        list.replaceChildren(
+            ...matches.map((m, i) => {
+                const b = el('button');
+                b.type = 'button';
+                b.setAttribute('role', 'option');
+                if (i === active) b.dataset.active = '';
+                b.append(el('b', undefined, m.ticker), el('span', undefined, m.description ?? ''));
+                b.addEventListener('pointerdown', (e) => e.preventDefault()); // keep the focus in the field
+                b.addEventListener('click', () => pick(m));
+                return b;
+            }),
+        );
+        list.hidden = matches.length === 0;
+    };
+    symbol.input.addEventListener('input', async () => {
+        const q = symbol.input.value.trim().toUpperCase().replace(/^[A-Z]+:/, '');
+        const all = q ? await symbolList(market) : [];
+        if (symbol.input.value.trim().toUpperCase().replace(/^[A-Z]+:/, '') !== q) return; // typed on meanwhile
+        const rank = (d: SymbolDescriptor): number => {
+            const t = d.ticker.toUpperCase();
+            const n = (d.description ?? '').toUpperCase();
+            return t === q ? 0 : t.startsWith(q) ? 1 : n.startsWith(q) ? 2 : n.split(/[\s.&-]+/).some((w) => w.startsWith(q)) ? 3 : t.includes(q) || n.includes(q) ? 4 : 9;
+        };
+        matches = all
+            .map((d) => [rank(d), d] as const)
+            .filter(([r]) => r < 9)
+            .sort((a, b) => a[0] - b[0] || a[1].ticker.length - b[1].ticker.length)
+            .slice(0, 8)
+            .map(([, d]) => d);
+        active = matches.length ? 0 : -1;
+        paint();
+    });
+    symbol.input.addEventListener('blur', () => setTimeout(() => (list.hidden = true), 150));
+    stockWrap.addEventListener(
+        'keydown',
+        (e) => {
+            if (list.hidden || matches.length === 0) return;
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                active = (active + (e.key === 'ArrowDown' ? 1 : matches.length - 1)) % matches.length;
+                paint();
+            } else if (e.key === 'Enter' && active >= 0) pick(matches[active]!);
+            else if (e.key === 'Escape') list.hidden = true;
+            else return;
+            e.preventDefault();
+            e.stopPropagation(); // Enter picks the stock; it does not log the order
+        },
+        { capture: true },
+    );
     let side: Fill['side'] = 'buy';
     let product: Fill['product'] = 'delivery';
     const sideToggle = createToggleGroup({ fill: true, label: 'Side', items: [{ value: 'buy', label: 'Buy' }, { value: 'sell', label: 'Sell' }], onValueChange: (v) => ((side = v === 'sell' ? 'sell' : 'buy'), preview()) });
     const productToggle = createToggleGroup({ fill: true, label: 'Product', items: [{ value: 'delivery', label: 'Delivery' }, { value: 'intraday', label: 'Intraday' }], onValueChange: (v) => ((product = v === 'intraday' ? 'intraday' : 'delivery'), preview()) });
-    let valueEdited = false; // the order value follows quantity × price until typed over
-    const qty = new NumberInput({ value: 0, min: 0, step: 1, commit: 'live', fill: true, onChange: () => autoValue() });
-    const price = new NumberInput({ value: 0, min: 0, step: 0.05, commit: 'live', fill: true, onChange: () => autoValue() });
-    const value = new NumberInput({ value: 0, min: 0, step: 1, commit: 'live', fill: true, onChange: () => ((valueEdited = Math.abs(value.value - qty.value * price.value) > 0.005), preview()) });
+    // The order value (before charges) and the limit price set the quantity; typing a quantity instead sets the value.
+    let driver: 'value' | 'qty' = 'value';
+    let syncing = false;
+    const qty = new NumberInput({ value: 0, min: 0, step: 1, commit: 'live', fill: true, onChange: () => edited('qty') });
+    const price = new NumberInput({ value: 0, min: 0, step: 0.05, commit: 'live', fill: true, onChange: () => edited(null) });
+    const value = new NumberInput({ value: 0, min: 0, step: 1, commit: 'live', fill: true, onChange: () => edited('value') });
     const note = new Input({ placeholder: 'Why you took it (optional)', fill: true });
     const cost = el('div', 'jr-cost');
     let editing: Fill | null = null;
@@ -182,8 +254,15 @@ const form = (() => {
     actions.append(cancel.el, submit.el);
     const productField = field('Product', productToggle.el);
 
-    function autoValue(): void {
-        if (!valueEdited) value.setValue(Math.round(qty.value * price.value * 100) / 100);
+    function edited(field: 'value' | 'qty' | null): void {
+        if (syncing) return;
+        if (field) driver = field;
+        syncing = true;
+        if (driver === 'value' && price.value > 0) {
+            const q = value.value / price.value;
+            qty.setValue(market === 'IN' ? Math.round(q) : Math.round(q * 1e6) / 1e6); // Indian stocks trade in whole shares
+        } else if (driver === 'qty') value.setValue(Math.round(qty.value * price.value * 100) / 100);
+        syncing = false;
         preview();
     }
     function preview(): void {
@@ -208,10 +287,12 @@ const form = (() => {
         date.value = date.value || today();
         time.value = '';
         symbol.setValue('');
+        syncing = true;
         qty.setValue(0);
         price.setValue(0);
         value.setValue(0);
-        valueEdited = false;
+        syncing = false;
+        driver = 'value';
         note.setValue('');
         submit.el.textContent = 'Log order';
         cancel.el.hidden = true;
@@ -226,10 +307,12 @@ const form = (() => {
         sideToggle.setValue(f.side);
         product = f.product;
         productToggle.setValue(f.product);
+        syncing = true;
         qty.setValue(f.qty);
         price.setValue(f.price);
         value.setValue(f.value);
-        valueEdited = Math.abs(f.value - f.qty * f.price) > 0.005;
+        syncing = false;
+        driver = 'value';
         note.setValue(f.note ?? '');
         submit.el.textContent = 'Save changes';
         cancel.el.hidden = false;
@@ -268,12 +351,12 @@ const form = (() => {
     box.append(
         field('Date', date),
         field('Time (optional)', time),
-        field('Stock', symbol.el, true),
+        field('Stock', stockWrap, true),
         field('Side', sideToggle.el),
         productField,
-        field('Quantity', qty.el),
         field('Limit price', price.el),
-        field('Order value', value.el),
+        field('Order value (before charges)', value.el),
+        field('Quantity', qty.el),
         field('Note', note.el),
         el('div', 'wide'),
         actions,
@@ -574,6 +657,11 @@ async function importCsv(): Promise<void> {
 
 // ── Live prices for open positions ──
 const providers = { IN: nseStocks(), US: usStocks() };
+const lists = new Map<Market, Promise<SymbolDescriptor[]>>();
+function symbolList(m: Market): Promise<SymbolDescriptor[]> {
+    if (!lists.has(m)) lists.set(m, (providers[m].listSymbols?.() ?? Promise.resolve([])).catch(() => (lists.delete(m), [])));
+    return lists.get(m)!;
+}
 let lastOpen: Holding[] = [];
 async function refreshQuotes(): Promise<void> {
     await Promise.all(

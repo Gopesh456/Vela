@@ -207,15 +207,26 @@ const rows = (text: string, sep: string): string[][] =>
         .map((l) => l.trim().split(sep))
         .filter((c) => c.length > 2 && !c[0]!.startsWith('File Creation Time'));
 
+/** The main Indian indices, which NSE's list of shares leaves out: ticker → [name, Yahoo's ticker]. */
+const NSE_INDICES: Record<string, [string, string]> = {
+    NIFTY: ['NIFTY 50', '^NSEI'],
+    BANKNIFTY: ['NIFTY BANK', '^NSEBANK'],
+    NIFTYIT: ['NIFTY IT', '^CNXIT'],
+    INDIAVIX: ['INDIA VIX', '^INDIAVIX'],
+    SENSEX: ['S&P BSE SENSEX', '^BSESN'],
+};
+
 export const nseStocks = (): DataProvider =>
     new YahooStocks({
         name: 'nse',
         displayName: 'NSE',
         timezone: 'Asia/Kolkata',
         session: '0915-1530',
-        yahooTicker: (t) => `${t}.NS`,
-        list: async () =>
-            rows(await getList('/proxy/nse/content/equities/EQUITY_L.csv', listOf(/^SYMBOL,NAME OF COMPANY/, 500)), ',').map(([t, name]) => ({ ticker: t!, description: name, type: 'stock' })),
+        yahooTicker: (t) => NSE_INDICES[t]?.[1] ?? `${t}.NS`,
+        list: async () => [
+            ...Object.entries(NSE_INDICES).map(([ticker, [name]]) => ({ ticker, description: name, type: 'index' })),
+            ...rows(await getList('/proxy/nse/content/equities/EQUITY_L.csv', listOf(/^SYMBOL,NAME OF COMPANY/, 500)), ',').map(([t, name]) => ({ ticker: t!, description: name, type: 'stock' })),
+        ],
     });
 
 const US_EXCHANGES: Record<string, string> = { N: 'NYSE', A: 'AMEX', P: 'NYSEARCA', Z: 'BATS', V: 'IEXG' };
