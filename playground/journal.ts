@@ -13,7 +13,7 @@ import { createMonthGrid, type MonthGridDay } from '@luxalgo/vela-ui/month-grid'
 import { createToaster, toast } from '@luxalgo/vela-ui/toast';
 import { createButton, createToggleGroup, ensureUIHost, Input, NumberInput } from '../src/ui';
 import { DARK_THEME } from '../src/core/theme';
-import { byTime, chargesOf, DEFAULT_RATES, fromCsv, ledger, maxDrawdown, sumBy, toCsv, type Charges, type Closed, type Fill, type Holding, type Market, type Rates } from './journal-math';
+import { byTime, chargesOf, valueBeforeCharges, DEFAULT_RATES, fromCsv, ledger, maxDrawdown, sumBy, toCsv, type Charges, type Closed, type Fill, type Holding, type Market, type Rates } from './journal-math';
 import type { SymbolDescriptor } from '../src';
 import { getSaved, onSavedChange, setSaved } from './saved';
 import { nseStocks, usStocks } from './stocks';
@@ -237,8 +237,8 @@ const form = (() => {
     );
     let side: Fill['side'] = 'buy';
     let product: Fill['product'] = 'delivery';
-    const sideToggle = createToggleGroup({ fill: true, label: 'Side', items: [{ value: 'buy', label: 'Buy' }, { value: 'sell', label: 'Sell' }], onValueChange: (v) => ((side = v === 'sell' ? 'sell' : 'buy'), preview()) });
-    const productToggle = createToggleGroup({ fill: true, label: 'Product', items: [{ value: 'delivery', label: 'Delivery' }, { value: 'intraday', label: 'Intraday' }], onValueChange: (v) => ((product = v === 'intraday' ? 'intraday' : 'delivery'), preview()) });
+    const sideToggle = createToggleGroup({ fill: true, label: 'Side', items: [{ value: 'buy', label: 'Buy' }, { value: 'sell', label: 'Sell' }], onValueChange: (v) => ((side = v === 'sell' ? 'sell' : 'buy'), edited(null)) });
+    const productToggle = createToggleGroup({ fill: true, label: 'Product', items: [{ value: 'delivery', label: 'Delivery' }, { value: 'intraday', label: 'Intraday' }], onValueChange: (v) => ((product = v === 'intraday' ? 'intraday' : 'delivery'), edited(null)) });
     // The order value (before charges) and the limit price set the quantity; typing a quantity instead sets the value.
     let driver: 'value' | 'qty' = 'value';
     let syncing = false;
@@ -259,26 +259,30 @@ const form = (() => {
         if (field) driver = field;
         syncing = true;
         if (driver === 'value' && price.value > 0) {
-            const q = value.value / price.value;
+            const q = tradeValue() / price.value;
             qty.setValue(market === 'IN' ? Math.round(q) : Math.round(q * 1e6) / 1e6); // Indian stocks trade in whole shares
-        } else if (driver === 'qty') value.setValue(Math.round(qty.value * price.value * 100) / 100);
+        } else if (driver === 'qty') value.setValue(withCharges(qty.value * price.value));
         syncing = false;
         preview();
     }
+    const order = (): Pick<Fill, 'market' | 'side' | 'product'> => ({ market, side, product: market === 'US' ? 'delivery' : product });
+    /** The Order value field holds what left (a buy) or reached (a sell) the wallet, charges included. */
+    const tradeValue = (): number => valueBeforeCharges(value.value, order(), readRates());
+    const withCharges = (v: number): number => (v > 0 ? Math.round((v + (side === 'buy' ? 1 : -1) * chargesOf({ ...order(), value: v }, readRates()).total) * 100) / 100 : 0);
     function preview(): void {
-        const v = value.value;
+        const v = tradeValue();
         productField.hidden = market === 'US';
         if (!(v > 0)) {
             cost.textContent = `Enter the quantity and price to see what this order costs with ${market === 'IN' ? 'INDmoney’s brokerage and the exchange charges' : 'INDmoney’s US brokerage'}.`;
             return;
         }
-        const c = chargesOf({ market, side, value: v, product: market === 'US' ? 'delivery' : product }, readRates());
+        const c = chargesOf({ ...order(), value: v }, readRates());
         const parts: Array<[string, number]> = [['Brokerage', c.brokerage], ['STT', c.stt], ['Exchange', c.exchange], ['SEBI', c.sebi], ['Stamp duty', c.stamp], ['DP', c.dp], ['GST', c.gst]];
         cost.innerHTML = '';
         cost.append(
             'This order costs ',
             el('b', undefined, money(c.total, market, false)),
-            ` (${((c.total / v) * 100).toFixed(3)}% of ${money(v, market, false)}): `,
+            ` (${((c.total / v) * 100).toFixed(3)}% of the ${money(v, market, false)} order before charges): `,
             parts.filter(([, n]) => n > 0.0005).map(([k, n]) => `${k} ${money(n, market, false)}`).join(' · '),
         );
     }
@@ -303,14 +307,14 @@ const form = (() => {
         date.value = f.date;
         time.value = f.time ?? '';
         symbol.setValue(f.symbol);
+        syncing = true; // the toggles may report their change
         side = f.side;
         sideToggle.setValue(f.side);
         product = f.product;
         productToggle.setValue(f.product);
-        syncing = true;
         qty.setValue(f.qty);
         price.setValue(f.price);
-        value.setValue(f.value);
+        value.setValue(withCharges(f.value));
         syncing = false;
         driver = 'value';
         note.setValue(f.note ?? '');
@@ -332,7 +336,7 @@ const form = (() => {
             side,
             qty: qty.value,
             price: price.value,
-            value: value.value > 0 ? value.value : qty.value * price.value,
+            value: value.value > 0 ? tradeValue() : qty.value * price.value,
             product: market === 'US' ? 'delivery' : product,
             note: note.value.trim() || undefined,
             created: editing?.created ?? Date.now(),
@@ -355,7 +359,7 @@ const form = (() => {
         field('Side', sideToggle.el),
         productField,
         field('Limit price', price.el),
-        field('Order value (before charges)', value.el),
+        field('Order value (with charges)', value.el),
         field('Quantity', qty.el),
         field('Note', note.el),
         el('div', 'wide'),

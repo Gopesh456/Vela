@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chargesOf, DEFAULT_RATES, fromCsv, ledger, maxDrawdown, sumBy, toCsv, toIsoDate, type Fill } from '../playground/journal-math';
+import { chargesOf, valueBeforeCharges, DEFAULT_RATES, fromCsv, ledger, maxDrawdown, sumBy, toCsv, toIsoDate, type Fill } from '../playground/journal-math';
 
 let n = 0;
 const fill = (p: Partial<Fill> & Pick<Fill, 'side' | 'qty' | 'price'>): Fill => ({
@@ -75,6 +75,17 @@ describe('journal ledger', () => {
         expect(closed.reduce((a, t) => a + t.charges, 0)).toBeCloseTo(total);
         expect([...charges.values()].filter((c) => c.dp > 0)).toHaveLength(1);
         expect(closed.reduce((a, t) => a + t.net, 0)).toBeCloseTo(1000 - total);
+    });
+    it('takes the charges out of what you paid, and adds them back to what you received', () => {
+        const buy = { market: 'IN', side: 'buy', product: 'delivery' } as const;
+        const v = valueBeforeCharges(10_023.66, buy, DEFAULT_RATES);
+        expect(v).toBeCloseTo(10_000, 1);
+        expect(v + chargesOf({ ...buy, value: v }, DEFAULT_RATES).total).toBeCloseTo(10_023.66, 1);
+        const sell = { ...buy, side: 'sell' } as const;
+        const s = valueBeforeCharges(9_950, sell, DEFAULT_RATES);
+        expect(s - chargesOf({ ...sell, value: s }, DEFAULT_RATES).total).toBeCloseTo(9_950, 1);
+        const us = { market: 'US', side: 'buy', product: 'delivery' } as const;
+        expect(valueBeforeCharges(20, us, DEFAULT_RATES) / 172.64).toBeCloseTo(0.1155, 3);
     });
     it('measures the deepest fall from a high', () => {
         expect(maxDrawdown([100, -30, -50, 40, -90, 200])).toBe(130);

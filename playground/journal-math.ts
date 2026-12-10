@@ -95,6 +95,16 @@ export function chargesOf(f: Pick<Fill, 'market' | 'side' | 'value' | 'product'>
     return { brokerage, stt, exchange, sebi, stamp, dp, gst, total: brokerage + stt + exchange + sebi + stamp + dp + gst };
 }
 
+/** The order value before charges, from the money that left your wallet on a buy (the value plus its
+ *  charges) or reached it on a sell (the value minus its charges). Charges depend on the value, so this
+ *  settles on the value whose charges account for the difference. */
+export function valueBeforeCharges(amount: number, f: Pick<Fill, 'market' | 'side' | 'product'>, rates: Rates): number {
+    const sign = f.side === 'buy' ? -1 : 1;
+    let v = amount;
+    for (let i = 0; i < 30; i++) v = Math.max(0, amount + sign * chargesOf({ ...f, value: v }, rates).total);
+    return Math.round(v * 100) / 100;
+}
+
 /** One closing order's result: the shares it closed, against the orders that opened them. */
 export interface Closed {
     fillId: string;
