@@ -41,7 +41,8 @@ export interface Rates {
         dpPerSell: number; // per stock sold from the demat, per day
         gst: number;
     };
-    us: { brokeragePct: number; brokerageMax: number; gst: number };
+    /** `perOrder`: a flat fee on every order, outside the brokerage and its GST; `perSell`: the regulatory fees a sell adds. */
+    us: { brokeragePct: number; brokerageMax: number; gst: number; perOrder: number; perSell: number };
 }
 
 // INDmoney's published pricing and India's statutory charges, December 2026. Editable on the page.
@@ -59,7 +60,7 @@ export const DEFAULT_RATES: Rates = {
         dpPerSell: 18.5,
         gst: 18,
     },
-    us: { brokeragePct: 0.25, brokerageMax: 25, gst: 18 },
+    us: { brokeragePct: 0.25, brokerageMax: 25, gst: 18, perOrder: 0.01, perSell: 0.01 },
 };
 
 export interface Charges {
@@ -80,7 +81,8 @@ export function chargesOf(f: Pick<Fill, 'market' | 'side' | 'value' | 'product'>
     if (f.market === 'US') {
         const brokerage = Math.min(pct(rates.us.brokeragePct), rates.us.brokerageMax);
         const gst = (brokerage * rates.us.gst) / 100;
-        return { brokerage, stt: 0, exchange: 0, sebi: 0, stamp: 0, dp: 0, gst, total: brokerage + gst };
+        const fee = v > 0 ? rates.us.perOrder + (f.side === 'sell' ? rates.us.perSell : 0) : 0;
+        return { brokerage, stt: 0, exchange: fee, sebi: 0, stamp: 0, dp: 0, gst, total: brokerage + fee + gst };
     }
     const r = rates.in;
     const delivery = f.product === 'delivery';

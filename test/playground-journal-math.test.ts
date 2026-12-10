@@ -31,10 +31,11 @@ describe('journal charges', () => {
         expect(buy.stamp).toBeCloseTo(3);
         expect(buy.dp).toBe(0);
     });
-    it('caps US brokerage at $25 plus GST', () => {
+    it('caps US brokerage at $25 plus GST, and adds the flat fee', () => {
         const c = chargesOf({ market: 'US', side: 'buy', value: 20_000, product: 'delivery' }, DEFAULT_RATES);
         expect(c.brokerage).toBe(25);
-        expect(c.total).toBeCloseTo(29.5);
+        expect(c.exchange).toBe(0.01);
+        expect(c.total).toBeCloseTo(29.51);
     });
 });
 
@@ -86,6 +87,12 @@ describe('journal ledger', () => {
         expect(s - chargesOf({ ...sell, value: s }, DEFAULT_RATES).total).toBeCloseTo(9_950, 1);
         const us = { market: 'US', side: 'buy', product: 'delivery' } as const;
         expect(valueBeforeCharges(20, us, DEFAULT_RATES) / 172.64).toBeCloseTo(0.1155, 3);
+    });
+    it('matches a US sell statement: $15.00 sold, $14.94 credited', () => {
+        const sell = { market: 'US', side: 'sell', product: 'delivery' } as const;
+        const sold = 0.169683258 * 88.4107;
+        expect(Math.round((sold - chargesOf({ ...sell, value: sold }, DEFAULT_RATES).total) * 100) / 100).toBe(14.94);
+        expect(valueBeforeCharges(14.94, sell, DEFAULT_RATES)).toBeCloseTo(15, 1);
     });
     it('measures the deepest fall from a high', () => {
         expect(maxDrawdown([100, -30, -50, 40, -90, 200])).toBe(130);

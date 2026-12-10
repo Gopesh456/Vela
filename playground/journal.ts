@@ -277,7 +277,7 @@ const form = (() => {
             return;
         }
         const c = chargesOf({ ...order(), value: v }, readRates());
-        const parts: Array<[string, number]> = [['Brokerage', c.brokerage], ['STT', c.stt], ['Exchange', c.exchange], ['SEBI', c.sebi], ['Stamp duty', c.stamp], ['DP', c.dp], ['GST', c.gst]];
+        const parts: Array<[string, number]> = [['Brokerage', c.brokerage], ['STT', c.stt], [market === 'US' ? 'Fees' : 'Exchange', c.exchange], ['SEBI', c.sebi], ['Stamp duty', c.stamp], ['DP', c.dp], ['GST', c.gst]];
         cost.innerHTML = '';
         cost.append(
             'This order costs ',
@@ -502,7 +502,7 @@ const logTable = createDataTable<LogRow>({
                     [
                         ['Brokerage', c.brokerage],
                         ['STT', c.stt],
-                        ['Exchange', c.exchange],
+                        [r.fill.market === 'US' ? 'Fees' : 'Exchange', c.exchange],
                         ['SEBI', c.sebi],
                         ['Stamp duty', c.stamp],
                         ['DP', c.dp],
@@ -588,6 +588,8 @@ function renderRates(): void {
                   ['brokeragePct', 'Brokerage (% of order)', 0.01],
                   ['brokerageMax', 'Brokerage cap ($ per order)', 1],
                   ['gst', 'GST on brokerage (%)', 1],
+                  ['perOrder', 'Other fees ($ per order)', 0.01],
+                  ['perSell', 'Sell fees, SEC and FINRA ($ per sell)', 0.01],
               ];
     const side = market === 'IN' ? 'in' : 'us';
     for (const [key, label, stepBy] of fields) {
@@ -611,7 +613,7 @@ function renderRates(): void {
     note.append(
         market === 'IN'
             ? 'Defaults: INDmoney’s 0.1% or ₹20 per order (whichever is lower, ₹2 at least) on delivery and intraday, and ₹18.50 + GST per stock sold from your demat on a day, plus the government and exchange charges (STT, NSE’s transaction charge, the SEBI fee, stamp duty, 18% GST). Some reviews quote 0.05% instead; check your plan in the app. '
-            : 'Defaults: INDmoney’s 0.25% per US order, capped at $25, plus 18% GST. A cheaper 0.1% plan exists; check yours in the app. Currency conversion costs are not counted. ',
+            : 'Defaults: INDmoney’s 0.25% per US order, capped at $25, plus 18% GST, $0.01 in other fees per order and $0.01 more on a sell for the SEC and FINRA fees. A cheaper 0.1% plan exists; check yours in the app. Currency conversion costs are not counted. ',
         Object.assign(el('a', undefined, 'INDmoney pricing'), { href: 'https://www.indmoney.com/pricing', target: '_blank', rel: 'noopener' }),
     );
     const resetBtn = createButton({
